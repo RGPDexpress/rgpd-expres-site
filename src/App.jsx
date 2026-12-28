@@ -37,17 +37,24 @@ const FB = "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif";
 // Médiateur de la consommation : adhésion CM2C valide jusqu'au 15/10/2029 (à renouveler avant cette date).
 // Coordonnées reprises de la mention officielle fournie dans l'espace professionnel CM2C.
 const MEDIATEUR = { nom: "CM2C", adresse: "49 rue de Ponthieu, 75008 Paris", tel: "01 89 47 00 14", email: "litiges@cm2c.net", site: "https://www.cm2c.net/declarer-un-litige.php" };
-// Lien du portail client Stripe (Paramètres > Facturation > Portail client). Vide = résiliation par email.
-const PORTAIL_CLIENT = "https://billing.stripe.com/p/login/eVq5kEbPMg3x38k8Y5fUQ00";
-const MAJ_LEGAL = "octobre 2026";
+const MAJ_LEGAL = "novembre 2026";
 function MediateurBloc() {
   return (<><strong>{MEDIATEUR.nom}</strong><br/>{MEDIATEUR.adresse}<br/>Tél. : <a href={`tel:+33${MEDIATEUR.tel.replace(/\s/g, "").slice(1)}`}>{MEDIATEUR.tel}</a><br/>Site : <a href={MEDIATEUR.site} target="_blank" rel="noopener noreferrer">{MEDIATEUR.site.replace("https://", "")}</a><br/>E-mail : <a href={`mailto:${MEDIATEUR.email}`}>{MEDIATEUR.email}</a></>);
 }
-// Liens de paiement Stripe. Sur la version de test Vercel, définir VITE_STRIPE_LINK_SOLO et
-// VITE_STRIPE_LINK_EQUIPE (environnement « Preview ») avec les liens Stripe en mode test.
+// Offres en paiement unique (novembre 2026). Les montants doivent correspondre aux liens Stripe ci-dessous
+// et au seuil utilisé côté serveur (api/submit.js : 249 € = Complète, sinon Essentiel).
+const OFFRES = {
+  solo:   { nom: "Essentiel", prix: 149 },
+  equipe: { nom: "Complète",  prix: 249 },
+};
+// Liens de paiement Stripe à PRIX UNIQUE (Payment Links). Adresse de retour à configurer dans Stripe :
+// https://www.rgpd.express/?questionnaire&session_id={CHECKOUT_SESSION_ID}
+// Tant qu'un lien est vide, le bouton propose d'écrire à RGPD Express (aucun risque d'utiliser un ancien lien d'abonnement).
+// Version de test Vercel : VITE_STRIPE_LINK_ESSENTIEL et VITE_STRIPE_LINK_COMPLETE (environnement « Preview »).
 const ENV = import.meta.env || {};
-const STRIPE_LINK_SOLO = ENV.VITE_STRIPE_LINK_SOLO || "https://buy.stripe.com/8x29AU5ro6sXeR2cahfUQ01";
-const STRIPE_LINK_EQUIPE = ENV.VITE_STRIPE_LINK_EQUIPE || "https://buy.stripe.com/eVq5kEbPMg3x38k8Y5fUQ00";
+const STRIPE_LINK_SOLO = ENV.VITE_STRIPE_LINK_ESSENTIEL || "https://buy.stripe.com/8x28wQaLI7x1dMY4HPfUQ03";   // Essentiel 149 € (vérifié le 11/11/2026)
+const STRIPE_LINK_EQUIPE = ENV.VITE_STRIPE_LINK_COMPLETE || "https://buy.stripe.com/cNi8wQ4nkaJd4coeipfUQ02";   // Complète 249 € (vérifié le 11/11/2026)
+const commanderHref = (link, offre) => link || `mailto:${EMAIL}?subject=${encodeURIComponent("Commande — offre " + offre)}&body=${encodeURIComponent("Bonjour,\n\nJe souhaite commander l'offre " + offre + ". Pouvez-vous m'envoyer le lien de paiement ?\n\nMerci.")}`;
 
 // SIRET : 14 chiffres + clé de Luhn (exception La Poste : SIREN 356000000, somme des chiffres multiple de 5)
 function isValidSiret(raw) {
@@ -544,8 +551,8 @@ export default function App() {
 
       <LH>2. Les traitements que nous réalisons</LH>
       <LP><strong>a) Audit gratuit en ligne.</strong> Vos réponses aux 8 questions sont calculées uniquement dans votre navigateur. Elles ne nous sont jamais transmises et ne sont pas conservées.</LP>
-      <LP><strong>b) Souscription et paiement.</strong> Le paiement est réalisé sur la page sécurisée de notre prestataire Stripe. Nous recevons votre adresse électronique, votre nom, l'offre choisie, le montant et le statut du paiement ainsi qu'un identifiant de session. Vos données de carte bancaire ne nous sont jamais communiquées. Base légale : exécution du contrat (art. 6.1.b RGPD) et obligations comptables (art. 6.1.c). Durée : pendant l'abonnement puis 5 ans ; les pièces comptables sont conservées 10 ans (article L.123-22 du Code de commerce).</LP>
-      <LP><strong>c) Questionnaire et génération de votre dossier.</strong> Après paiement, vos réponses (identité de votre entreprise, coordonnées, description de vos traitements de données) sont transmises de manière chiffrée à notre serveur. Elles servent à générer vos documents à l'aide d'un service d'intelligence artificielle, à vous les envoyer par email, à assurer le suivi de votre abonnement et les mises à jour. L'identifiant de paiement est conservé pour empêcher qu'un même paiement serve plusieurs fois. Base légale : exécution du contrat (art. 6.1.b) ; intérêt légitime pour la prévention de la fraude (art. 6.1.f). Durée : pendant l'abonnement puis 5 ans après sa fin.</LP>
+      <LP><strong>b) Commande et paiement.</strong> Le paiement est réalisé sur la page sécurisée de notre prestataire Stripe. Nous recevons votre adresse électronique, votre nom, l'offre choisie, le montant et le statut du paiement ainsi qu'un identifiant de session. Vos données de carte bancaire ne nous sont jamais communiquées. Base légale : exécution du contrat (art. 6.1.b RGPD) et obligations comptables (art. 6.1.c). Durée : pendant la durée du contrat (12 mois après la livraison de votre dossier) puis 5 ans ; les pièces comptables sont conservées 10 ans (article L.123-22 du Code de commerce).</LP>
+      <LP><strong>c) Questionnaire et génération de votre dossier.</strong> Après paiement, vos réponses (identité de votre entreprise, coordonnées, description de vos traitements de données) sont transmises de manière chiffrée à notre serveur. Elles servent à générer vos documents à l'aide d'un service d'intelligence artificielle, à vous les envoyer par email et à assurer leurs mises à jour pendant 12 mois. L'identifiant de paiement est conservé pour empêcher qu'un même paiement serve plusieurs fois. Base légale : exécution du contrat (art. 6.1.b) ; intérêt légitime pour la prévention de la fraude (art. 6.1.f). Durée : pendant la durée du contrat puis 5 ans après sa fin.</LP>
       <LP><strong>d) Échanges avec vous</strong> (email, téléphone, visioconférence). Base légale : exécution du contrat ou mesures précontractuelles prises à votre demande (art. 6.1.b). Durée : 3 ans après le dernier contact pour une personne qui n'est pas cliente ; pendant le contrat puis 5 ans pour un client.</LP>
       <LP><strong>e) Prospection commerciale auprès des professionnels.</strong> Nous pouvons contacter des professionnels (indépendants, TPE) par téléphone, SMS ou email pour leur présenter nos services. Nous utilisons leurs coordonnées professionnelles (nom, entreprise, métier, téléphone, email, adresse du site internet) publiées sur leur site ou dans des annuaires professionnels, ainsi que des constats techniques visibles par tous sur leur site (par exemple la présence d'outils de mesure d'audience). Base légale : intérêt légitime à proposer nos services à des professionnels concernés par le RGPD (art. 6.1.f). Durée : 3 ans après le dernier contact. Vous pouvez vous y opposer à tout moment, sans justification, en répondant « STOP » ou en écrivant à <a href={`mailto:${EMAIL}`}>{EMAIL}</a> : vos coordonnées sont alors placées sur une liste d'opposition et ne sont plus utilisées.</LP>
       <LP><strong>f) Journaux techniques.</strong> Comme tout hébergeur, Vercel enregistre automatiquement des données techniques lors de votre visite (adresse IP, date et heure, page demandée, type de navigateur) pour assurer le fonctionnement et la sécurité du site. Base légale : intérêt légitime (sécurité, art. 6.1.f). Durée : durée limitée fixée par l'hébergeur.</LP>
@@ -553,7 +560,7 @@ export default function App() {
 
       <LH>3. Destinataires et prestataires</LH>
       <LP>Vos données sont destinées à RGPD Express. Elles ne sont jamais vendues ni louées. Elles sont traitées, pour notre compte, par les prestataires suivants :</LP>
-      <LP>• <strong>Vercel Inc.</strong> (États-Unis) — hébergement du site et du serveur<br/>• <strong>Stripe Payments Europe, Limited</strong> (Irlande) — paiement et gestion de l'abonnement ; Stripe agit également en tant que responsable de traitement pour ses propres obligations (lutte contre la fraude, obligations financières)<br/>• <strong>Anthropic PBC</strong> (États-Unis) — service d'intelligence artificielle utilisé pour générer les documents<br/>• <strong>Resend, Inc.</strong> (États-Unis) — envoi des emails contenant votre dossier<br/>• <strong>Notion Labs, Inc.</strong> (États-Unis) — archivage des dossiers et suivi de la relation client<br/>• <strong>OVHcloud</strong> (France) — messagerie électronique contact@rgpd.express<br/>• <strong>IGN — Géoplateforme</strong> (France, service public) — suggestions d'adresses pendant la saisie de l'adresse de votre entreprise dans le questionnaire ; seul le texte saisi dans ce champ est transmis<br/>• <strong>Bunny.net d.o.o.</strong> (Slovénie) — fourniture des polices d'écriture du site ; comme pour toute ressource chargée sur internet, votre adresse IP lui est techniquement transmise</LP>
+      <LP>• <strong>Vercel Inc.</strong> (États-Unis) — hébergement du site et du serveur<br/>• <strong>Stripe Payments Europe, Limited</strong> (Irlande) — paiement ; Stripe agit également en tant que responsable de traitement pour ses propres obligations (lutte contre la fraude, obligations financières)<br/>• <strong>Anthropic PBC</strong> (États-Unis) — service d'intelligence artificielle utilisé pour générer les documents<br/>• <strong>Resend, Inc.</strong> (États-Unis) — envoi des emails contenant votre dossier<br/>• <strong>Notion Labs, Inc.</strong> (États-Unis) — archivage des dossiers et suivi de la relation client<br/>• <strong>OVHcloud</strong> (France) — messagerie électronique contact@rgpd.express<br/>• <strong>IGN — Géoplateforme</strong> (France, service public) — suggestions d'adresses pendant la saisie de l'adresse de votre entreprise dans le questionnaire ; seul le texte saisi dans ce champ est transmis<br/>• <strong>Bunny.net d.o.o.</strong> (Slovénie) — fourniture des polices d'écriture du site ; comme pour toute ressource chargée sur internet, votre adresse IP lui est techniquement transmise</LP>
 
       <LH>4. Transferts hors de l'Union européenne</LH>
       <LP>Certains prestataires sont établis aux États-Unis. Ces transferts sont encadrés, selon le prestataire, par la décision d'adéquation de la Commission européenne du 10 juillet 2023 (EU-US Data Privacy Framework) pour les entreprises certifiées, ou par les clauses contractuelles types adoptées par la Commission européenne, intégrées aux contrats de ces prestataires. Vous pouvez obtenir une copie de ces garanties en écrivant à <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.</LP>
@@ -582,48 +589,47 @@ export default function App() {
       <LP><strong>RGPD Express</strong> — Louca Foughali, entrepreneur individuel (EI), micro-entreprise<br/>SIRET : 104 336 607 00015 — TVA non applicable, article 293 B du CGI<br/>13 avenue des Mélèzes, 25200 Grand-Charmont<br/>Adresse électronique : <a href={`mailto:${EMAIL}`}>{EMAIL}</a> — Téléphone : 07 69 46 93 76</LP>
 
       <LH>Article 2 — Champ d'application</LH>
-      <LP>Les présentes conditions générales de vente (« CGV ») s'appliquent à toute souscription d'une offre RGPD Express, par un professionnel ou par un consommateur. Le client les accepte en cochant la case prévue à cet effet avant le paiement ou avant la génération de son dossier. Elles prévalent sur tout autre document.</LP>
-      <LP>Le professionnel qui emploie cinq salariés au plus et souscrit une offre n'entrant pas dans le champ de son activité principale bénéficie, comme un consommateur, des dispositions relatives à l'information précontractuelle et au droit de rétractation (article L.221-3 du Code de la consommation).</LP>
+      <LP>Les présentes conditions générales de vente (« CGV ») s'appliquent à toute commande d'une offre RGPD Express, par un professionnel ou par un consommateur. Le client les accepte en cochant la case prévue à cet effet avant le paiement ou avant la génération de son dossier. Elles prévalent sur tout autre document.</LP>
+      <LP>Le professionnel qui emploie cinq salariés au plus et commande une offre n'entrant pas dans le champ de son activité principale bénéficie, comme un consommateur, des dispositions relatives à l'information précontractuelle et au droit de rétractation (article L.221-3 du Code de la consommation).</LP>
 
       <LH>Article 3 — Description des services</LH>
-      <LP>RGPD Express propose un service d'aide à la mise en conformité au RGPD comprenant, selon l'offre souscrite :</LP>
-      <LP>• un audit gratuit en ligne ;<br/>• un dossier de documents personnalisés, généré à partir des réponses du client à un questionnaire : registre des traitements, politique de confidentialité, mentions légales, instructions ou script de bannière de consentement aux cookies, procédure de gestion des violations de données et guide d'intégration pas à pas ;<br/>• selon le profil et l'offre : analyse d'impact (AIPD), clauses de sous-traitance, notice d'information des collaborateurs, procédure de gestion des droits des personnes et documents sectoriels ;<br/>• un rendez-vous d'accompagnement en visioconférence ;<br/>• les mises à jour des documents pendant l'abonnement (article 9).</LP>
+      <LP>RGPD Express propose un service d'aide à la mise en conformité au RGPD comprenant, selon l'offre commandée :</LP>
+      <LP>• un audit gratuit en ligne ;<br/>• un dossier de documents personnalisés, généré à partir des réponses du client à un questionnaire : registre des traitements, politique de confidentialité, mentions légales, instructions ou script de bannière de consentement aux cookies, procédure de gestion des violations de données et guide d'intégration pas à pas ;<br/>• selon le profil et l'offre : analyse d'impact (AIPD), clauses de sous-traitance, notice d'information des collaborateurs, procédure de gestion des droits des personnes et documents sectoriels ;<br/>• un rendez-vous d'accompagnement en visioconférence ;<br/>• les mises à jour des documents pendant 12 mois à compter de leur livraison (article 9).</LP>
       <LP>Les documents sont produits par un outil automatisé, utilisant notamment l'intelligence artificielle, à partir des informations fournies par le client. Ils constituent une aide à la conformité et ne remplacent pas une consultation juridique personnalisée auprès d'un avocat ou d'un délégué à la protection des données.</LP>
 
       <LH>Article 4 — Prix</LH>
-      <LP>• <strong>Offre Solo</strong> : 29 € par mois — destinée aux indépendants et micro-entreprises<br/>• <strong>Offre Équipe</strong> : 59 € par mois — destinée aux structures avec collaborateurs, jusqu'à 50 salariés</LP>
-      <LP>TVA non applicable, article 293 B du Code général des impôts : les prix indiqués sont les prix effectivement payés. RGPD Express peut modifier ses prix ; toute modification est annoncée au client par email au moins 30 jours avant de s'appliquer, et le client peut résilier son abonnement avant cette date.</LP>
+      <LP>• <strong>Offre Essentiel</strong> : 149 € — paiement unique — destinée aux indépendants et micro-entreprises sans salarié<br/>• <strong>Offre Complète</strong> : 249 € — paiement unique — destinée aux structures avec salariés ou collaborateurs, jusqu'à 50 salariés</LP>
+      <LP>TVA non applicable, article 293 B du Code général des impôts : les prix indiqués sont les prix effectivement payés. Il ne s'agit pas d'un abonnement : aucun prélèvement ultérieur n'est effectué. Des codes de réduction peuvent être proposés ponctuellement ; le montant final est affiché sur la page de paiement avant validation. RGPD Express peut modifier ses prix à tout moment ; le prix applicable est celui affiché au moment de la commande.</LP>
 
-      <LH>Article 5 — Souscription</LH>
-      <LP>La souscription se fait en ligne : le client choisit son offre, est redirigé vers la page de paiement sécurisée de notre prestataire Stripe, accepte les présentes CGV et valide son paiement. Le contrat est formé à la confirmation du paiement. Le client accède alors au questionnaire ; son dossier est généré dès qu'il valide la dernière question. Une confirmation de la souscription et les documents sont adressés par email, avec un lien vers les présentes CGV.</LP>
+      <LH>Article 5 — Commande</LH>
+      <LP>La commande se fait en ligne : le client choisit son offre, est redirigé vers la page de paiement sécurisée de notre prestataire Stripe, accepte les présentes CGV et valide son paiement. Le contrat est formé à la confirmation du paiement. Le client accède alors au questionnaire ; son dossier est généré dès qu'il valide la dernière question. Une confirmation de la commande et les documents sont adressés par email, avec un lien vers les présentes CGV.</LP>
 
       <LH>Article 6 — Paiement</LH>
-      <LP>L'abonnement est payable mensuellement et d'avance, par prélèvement automatique sur le moyen de paiement choisi lors de la souscription (carte bancaire ou autre moyen proposé sur la page de paiement Stripe). RGPD Express n'a jamais accès aux numéros de carte. En cas d'échec de paiement, le client en est informé ; à défaut de régularisation, l'abonnement peut être suspendu puis résilié.</LP>
+      <LP>Le prix est payable en une seule fois, au moment de la commande, par carte bancaire ou par tout autre moyen proposé sur la page de paiement sécurisée de notre prestataire Stripe. RGPD Express n'a jamais accès aux numéros de carte. Aucun prélèvement ultérieur n'est effectué.</LP>
       <LP>Pour les clients professionnels, tout retard de paiement entraîne de plein droit des pénalités calculées au taux d'intérêt appliqué par la Banque centrale européenne majoré de 10 points, ainsi qu'une indemnité forfaitaire pour frais de recouvrement de 40 € (articles L.441-10 et D.441-5 du Code de commerce).</LP>
 
-      <LH>Article 7 — Durée et résiliation</LH>
-      <LP>L'abonnement est conclu pour un mois et se renouvelle automatiquement chaque mois. Le client peut le résilier à tout moment, sans frais ni justification :</LP>
-      <LP>• en ligne, en quelques clics, depuis le lien « Gérer mon abonnement » figurant en bas de chaque page du site et dans l'email de confirmation ;<br/>• ou par email à <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.</LP>
-      <LP>La résiliation prend effet à la fin de la période mensuelle en cours, déjà payée ; aucun nouveau prélèvement n'a lieu ensuite. Le client conserve ses documents dans les conditions de l'article 11.</LP>
+      <LH>Article 7 — Durée</LH>
+      <LP>Le contrat prend effet à la confirmation du paiement. Le dossier est livré dès la validation du questionnaire. Le rendez-vous d'accompagnement en visioconférence et les mises à jour prévues à l'article 9 sont assurés pendant 12 mois à compter de la livraison du dossier.</LP>
+      <LP>À l'issue de cette période, le contrat prend fin de lui-même, sans renouvellement, sans prélèvement et sans démarche du client. Le client conserve ses documents dans les conditions de l'article 11.</LP>
 
       <LH>Article 8 — Droit de rétractation</LH>
-      <LP>Le client consommateur, ou professionnel visé à l'article 2, dispose d'un délai de 14 jours à compter de la souscription pour se rétracter, sans motif ni frais, en adressant à <a href={`mailto:${EMAIL}`}>{EMAIL}</a> le formulaire figurant en annexe ou toute déclaration dénuée d'ambiguïté. Il est alors remboursé au plus tard 14 jours après réception de sa demande, par le même moyen de paiement.</LP>
+      <LP>Le client consommateur, ou professionnel visé à l'article 2, dispose d'un délai de 14 jours à compter de la commande pour se rétracter, sans motif ni frais, en adressant à <a href={`mailto:${EMAIL}`}>{EMAIL}</a> le formulaire figurant en annexe ou toute déclaration dénuée d'ambiguïté. Il est alors remboursé au plus tard 14 jours après réception de sa demande, par le même moyen de paiement.</LP>
       <LP>Toutefois, conformément à l'article L.221-28 (1° et 13°) du Code de la consommation, le droit de rétractation ne peut plus être exercé pour le dossier de documents, contenu numérique fourni immédiatement, lorsque le client a expressément demandé sa fourniture avant la fin du délai de rétractation et reconnu perdre ce droit. Cette demande est recueillie par une case à cocher avant la génération du dossier et confirmée par email.</LP>
       <LP>Si le client se rétracte avant d'avoir demandé la génération de son dossier, il est intégralement remboursé.</LP>
 
       <LH>Article 9 — Obligations de RGPD Express</LH>
-      <LP>RGPD Express s'engage à fournir les services de l'offre souscrite avec diligence. Le dossier est généré dans les minutes qui suivent la validation du questionnaire et, en cas d'incident technique, au plus tard dans les 48 heures. Pendant l'abonnement, lorsque l'évolution de la réglementation ou des recommandations de la CNIL rend un document inexact, RGPD Express met à jour ce document et en transmet la nouvelle version par email. RGPD Express est tenu à une obligation de moyens et garde confidentielles les informations communiquées par le client.</LP>
+      <LP>RGPD Express s'engage à fournir les services de l'offre commandée avec diligence. Le dossier est généré dans les minutes qui suivent la validation du questionnaire et, en cas d'incident technique, au plus tard dans les 48 heures. Pendant 12 mois à compter de la livraison du dossier, lorsque l'évolution de la réglementation ou des recommandations de la CNIL rend un document inexact, RGPD Express met à jour ce document et en transmet la nouvelle version par email ; à la demande du client, RGPD Express adapte également ses documents à un changement de son activité signalé pendant cette période (nouvel outil, nouveau traitement, premier salarié…). RGPD Express est tenu à une obligation de moyens et garde confidentielles les informations communiquées par le client.</LP>
 
       <LH>Article 10 — Obligations du client</LH>
-      <LP>Le client fournit des informations exactes et complètes. Il relit les documents avant de les publier ou de les utiliser, signale à RGPD Express toute information inexacte, intègre les documents sur son site ou dans son organisation et informe RGPD Express de tout changement de son activité (nouvel outil, nouveau traitement, premier salarié…) afin que ses documents puissent être adaptés.</LP>
+      <LP>Le client fournit des informations exactes et complètes. Il relit les documents avant de les publier ou de les utiliser, signale à RGPD Express toute information inexacte, intègre les documents sur son site ou dans son organisation et informe RGPD Express de tout changement de son activité (nouvel outil, nouveau traitement, premier salarié…) afin que ses documents puissent être adaptés pendant la période prévue à l'article 9.</LP>
 
       <LH>Article 11 — Droits sur les documents</LH>
       <LP>Dès leur livraison, le client peut utiliser librement les documents qui lui sont fournis, pour les besoins de sa propre activité, notamment les publier sur son site, les présenter à la CNIL ou à tout tiers et les modifier. Ce droit est personnel, non exclusif et non cessible.</LP>
-      <LP><strong>En cas de résiliation, le client conserve le droit d'utiliser la dernière version des documents qu'il a reçue.</strong> Il ne bénéficie plus des mises à jour, de l'accompagnement ni des nouveaux documents ; il lui appartient alors de veiller à ce que ses documents restent adaptés à son activité et à la réglementation.</LP>
+      <LP><strong>Le client conserve sans limite de durée le droit d'utiliser les documents qu'il a reçus, y compris après la fin de la période de 12 mois.</strong> À l'issue de cette période, il ne bénéficie plus des mises à jour ni de l'accompagnement ; il lui appartient alors de veiller à ce que ses documents restent adaptés à son activité et à la réglementation.</LP>
       <LP>Le client ne peut pas revendre les documents, les mettre à la disposition d'autres entreprises ni les utiliser pour le compte de tiers. Les modèles, méthodes et outils de génération de RGPD Express restent sa propriété exclusive.</LP>
 
       <LH>Article 12 — Responsabilité</LH>
-      <LP>Les documents sont établis à partir des informations fournies par le client ; RGPD Express n'est pas responsable des conséquences d'informations inexactes ou incomplètes. RGPD Express ne peut garantir l'absence de toute sanction de la CNIL, qui dépend aussi des pratiques réelles du client. Envers un client professionnel, et sauf faute lourde ou dolosive, la responsabilité de RGPD Express est limitée aux sommes payées par le client au cours des 12 derniers mois. Cette limitation ne s'applique pas aux clients consommateurs ou non-professionnels, qui conservent l'ensemble des droits qu'ils tiennent de la loi.</LP>
+      <LP>Les documents sont établis à partir des informations fournies par le client ; RGPD Express n'est pas responsable des conséquences d'informations inexactes ou incomplètes. RGPD Express ne peut garantir l'absence de toute sanction de la CNIL, qui dépend aussi des pratiques réelles du client. Envers un client professionnel, et sauf faute lourde ou dolosive, la responsabilité de RGPD Express est limitée au prix payé par le client pour l'offre concernée. Cette limitation ne s'applique pas aux clients consommateurs ou non-professionnels, qui conservent l'ensemble des droits qu'ils tiennent de la loi.</LP>
 
       <LH>Article 13 — Données personnelles</LH>
       <LP>Les données du client sont traitées conformément à la <a href="/confidentialite" onClick={(e) => { e.preventDefault(); goLegal("confidentialite"); }}>politique de confidentialité</a> du site (www.rgpd.express/confidentialite).</LP>
@@ -636,7 +642,7 @@ export default function App() {
       <LP>Les présentes CGV sont soumises au droit français. Le client consommateur peut saisir, à son choix, la juridiction du lieu où il demeurait lors de la conclusion du contrat ou de la survenance du fait dommageable, ou toute autre juridiction compétente selon la loi. Entre professionnels, les litiges relèvent des juridictions du ressort de l'adresse de RGPD Express.</LP>
 
       <LH>Annexe — Formulaire de rétractation</LH>
-      <LP style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "14px 16px" }}>(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat.)<br/><br/>À l'attention de RGPD Express — Louca Foughali, 13 avenue des Mélèzes, 25200 Grand-Charmont — {EMAIL} :<br/><br/>Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessous :<br/>Offre souscrite : …………………<br/>Souscrite le : …………………<br/>Nom du client : …………………<br/>Adresse du client : …………………<br/>Signature du client (uniquement en cas de notification sur papier) : …………………<br/>Date : …………………</LP>
+      <LP style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "14px 16px" }}>(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat.)<br/><br/>À l'attention de RGPD Express — Louca Foughali, 13 avenue des Mélèzes, 25200 Grand-Charmont — {EMAIL} :<br/><br/>Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessous :<br/>Offre commandée : …………………<br/>Commandée le : …………………<br/>Nom du client : …………………<br/>Adresse du client : …………………<br/>Signature du client (uniquement en cas de notification sur papier) : …………………<br/>Date : …………………</LP>
       <LP style={{ marginTop: 28, color: "#64748b", fontSize: 12, fontStyle: "italic" }}>Dernière mise à jour : {MAJ_LEGAL}</LP>
     </LegalPage>
   );
@@ -753,7 +759,7 @@ export default function App() {
             <p style={{ fontSize: 13, color: "#64748b", margin: "0 0 20px", lineHeight: 1.6 }}>
               RGPD Express produit l'intégralité de vos documents de conformité. L'intégration sur votre site ne prend que quelques minutes. <strong style={{ color: "#0f172a" }}>Un accompagnement personnalisé est inclus dans chaque offre.</strong>
             </p>
-            {["Registre des traitements personnalisé", "Politique de confidentialité sur mesure", "Bannière de consentement conforme CNIL", "Mentions légales complètes", "Guide d'intégration pas à pas", "Accompagnement visio offert", "Mises à jour incluses"].map((f, i) => (
+            {["Registre des traitements personnalisé", "Politique de confidentialité sur mesure", "Bannière de consentement conforme CNIL", "Mentions légales complètes", "Guide d'intégration pas à pas", "Accompagnement visio offert", "Mises à jour pendant 12 mois"].map((f, i) => (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#1e293b", padding: "4px 0", textAlign: "left", maxWidth: 340, margin: "0 auto" }}>
                 <span style={{ color: "#16a34a", fontWeight: 700 }}>✓</span> {f}
               </div>
@@ -761,21 +767,21 @@ export default function App() {
             <style>{`.offers-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0 10px}@media(max-width:520px){.offers-2{grid-template-columns:1fr}}`}</style>
             <div className="offers-2">
               {[
-                { name: "Solo", price: "29", who: "Vous travaillez seul(e)", link: STRIPE_LINK_SOLO },
-                { name: "Équipe", price: "59", who: "Vous avez des salariés ou des collaborateurs", link: STRIPE_LINK_EQUIPE },
+                { name: OFFRES.solo.nom, price: String(OFFRES.solo.prix), who: "Vous travaillez seul(e)", link: STRIPE_LINK_SOLO },
+                { name: OFFRES.equipe.nom, price: String(OFFRES.equipe.prix), who: "Vous avez des salariés ou des collaborateurs", link: STRIPE_LINK_EQUIPE },
               ].map((o) => (
                 <div key={o.name} style={{ background: "#fff", border: "1.5px solid #e2e8f0", borderRadius: 14, padding: "18px 16px", textAlign: "center", display: "flex", flexDirection: "column" }}>
                   <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a" }}>Offre {o.name}</div>
                   <div style={{ fontSize: 12, color: "#64748b", margin: "2px 0 10px", flex: 1 }}>{o.who}</div>
                   <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 3, marginBottom: 12 }}>
                     <span style={{ fontSize: 32, fontWeight: 700, color: "#0f172a", fontFamily: FH }}>{o.price}</span>
-                    <span style={{ fontSize: 13, color: "#64748b" }}>€ / mois</span>
+                    <span style={{ fontSize: 13, color: "#64748b" }}>€ une fois</span>
                   </div>
-                  <a href={o.link} target="_blank" rel="noopener noreferrer" style={{ display: "block", padding: "12px 14px", borderRadius: 10, fontSize: 14, fontWeight: 700, fontFamily: FB, background: "#2563eb", color: "#fff", textDecoration: "none", boxShadow: "0 4px 14px rgba(37,99,235,0.25)" }}>Choisir {o.name} →</a>
+                  <a href={commanderHref(o.link, o.name)} target={o.link ? "_blank" : undefined} rel="noopener noreferrer" style={{ display: "block", padding: "12px 14px", borderRadius: 10, fontSize: 14, fontWeight: 700, fontFamily: FB, background: "#2563eb", color: "#fff", textDecoration: "none", boxShadow: "0 4px 14px rgba(37,99,235,0.25)" }}>Choisir {o.name} →</a>
                 </div>
               ))}
             </div>
-            <p style={{ fontSize: 11, color: "#64748b", margin: "0 0 18px" }}>Mises à jour incluses · Sans engagement · TVA non applicable, article 293 B du CGI</p>
+            <p style={{ fontSize: 11, color: "#64748b", margin: "0 0 18px" }}>Paiement unique, sans abonnement · Mises à jour pendant 12 mois · TVA non applicable, article 293 B du CGI</p>
             <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: 16 }}>
               <p style={{ fontSize: 13, color: "#334155", margin: "0 0 10px" }}>Une question avant de vous lancer ? Parlons de votre situation.</p>
               <a href="tel:+33769469376" style={{ display: "inline-block", padding: "11px 22px", borderRadius: 10, fontSize: 14, fontWeight: 700, fontFamily: FB, background: "#fff", color: "#0f172a", border: "1.5px solid #cbd5e1", textDecoration: "none" }}>📞 M'appeler : 07 69 46 93 76</a>
@@ -1084,7 +1090,7 @@ export default function App() {
                     style={{ marginTop: 2, accentColor: "#2563eb", width: 16, height: 16, flexShrink: 0 }} />
                   <span>Je demande la génération immédiate de mon dossier et je reconnais perdre mon droit de rétractation dès qu'il m'est fourni (article L.221-28 du Code de la consommation).</span>
                 </label>
-                <p style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, margin: 0 }}>Vos réponses servent à générer votre dossier et à assurer le suivi de votre abonnement. Pour en savoir plus et exercer vos droits : <a href="/confidentialite" target="_blank" rel="noopener noreferrer">politique de confidentialité</a>.</p>
+                <p style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, margin: 0 }}>Vos réponses servent à générer votre dossier et à assurer ses mises à jour pendant 12 mois. Pour en savoir plus et exercer vos droits : <a href="/confidentialite" target="_blank" rel="noopener noreferrer">politique de confidentialité</a>.</p>
               </div>
             )}
             <button className="btn-main" disabled={!canNext || (isLast && !(cgvChecked && immediateChecked))} onClick={nextQ}>
@@ -1095,7 +1101,7 @@ export default function App() {
             {clientQi > 0 && <button className="btn-back" onClick={prevQ}>← Question précédente</button>}
           </div>
           <p style={{ textAlign: "center", fontSize: 11, color: "#64748b", marginTop: 32 }}>
-            🔒 Données confidentielles · Utilisées pour générer votre dossier et suivre votre abonnement
+            🔒 Données confidentielles · Utilisées uniquement pour générer et mettre à jour votre dossier
           </p>
         </div>
       </div>
@@ -1107,10 +1113,10 @@ export default function App() {
   const faqs = [
     { q: "Les micro-entreprises et auto-entrepreneurs sont-ils concernés ?", a: "Oui, sans exception. Le RGPD s'applique dès lors que vous traitez des données personnelles, quelle que soit la taille de votre structure. La CNIL procède à des contrôles sur toutes les catégories d'entreprises." },
     { q: "Je n'ai aucune compétence juridique. Est-ce un obstacle ?", a: "C'est précisément notre raison d'être. RGPD Express a été conçu pour les dirigeants qui n'ont ni le temps ni les compétences juridiques. Vous répondez à des questions formulées en langage courant, nous produisons l'ensemble de vos documents. Un accompagnement visio est inclus pour vous assister lors de l'intégration." },
-    { q: "Pourquoi un abonnement mensuel et non un paiement unique ?", a: "La conformité RGPD n'est pas un événement ponctuel. La réglementation évolue régulièrement (nouvelles recommandations de la CNIL, décisions de justice, nouveaux textes), et vos documents doivent suivre. Pendant l'abonnement, nous mettons à jour votre politique de confidentialité, votre registre et vos autres documents quand la réglementation l'exige, et nous vous les envoyons par email. Si vous résiliez, vous gardez le droit d'utiliser la dernière version de vos documents : vous ne recevez simplement plus les mises à jour, l'accompagnement ni les nouveaux documents si votre activité évolue." },
+    { q: "Dois-je payer chaque mois ?", a: "Non. Vous payez une seule fois (149 € ou 249 € selon votre situation) : il n'y a ni abonnement ni prélèvement. Pendant 12 mois, nous mettons à jour vos documents si la réglementation l'exige ou si votre activité change (nouvel outil, premier salarié…), et le rendez-vous visio reste disponible. Ensuite, vous gardez vos documents sans limite de durée." },
     { q: "Combien de temps l'intégration nécessite-t-elle ?", a: "L'intégration des documents sur votre site (politique de confidentialité, mentions légales, bannière) ne nécessite que quelques minutes de copier-coller. Un guide pas à pas, adapté à votre CMS (WordPress, Shopify, Wix…), vous est fourni. Un accompagnement visio est également inclus si vous souhaitez être guidé." },
     { q: "Quels sont les risques concrets en cas d'inaction ?", a: "En 2025, la CNIL a reçu 20 150 plaintes et prononcé 83 sanctions, pour près de 487 M€ d'amendes au total. Pour les petites structures, elle utilise souvent la procédure simplifiée : amende jusqu'à 20 000 €. Ces sanctions partent le plus souvent d'une plainte : 19 des 23 sanctions simplifiées prononcées au premier semestre 2026 en sont issues. Un seul client ou visiteur mécontent suffit donc à déclencher une procédure." },
-    { q: "Où sont hébergées mes données ?", a: "Les réponses à l'audit rapide (8 questions) sont calculées dans votre navigateur : elles ne nous sont jamais transmises. Pour le reste, nous utilisons des prestataires reconnus, dont certains sont situés aux États-Unis (hébergement, génération des documents, envoi des emails), avec les garanties prévues par le RGPD. Les réponses au questionnaire complet (une trentaine de questions, après paiement) sont transmises de manière chiffrée (HTTPS) à notre serveur pour générer votre dossier, puis conservées dans notre base clients pendant l'abonnement et 5 ans après sa fin. Nos prestataires (hébergement, génération des documents, envoi des emails, paiement) et le cadre juridique de chaque transfert hors UE sont détaillés dans notre politique de confidentialité." },
+    { q: "Où sont hébergées mes données ?", a: "Les réponses à l'audit rapide (8 questions) sont calculées dans votre navigateur : elles ne nous sont jamais transmises. Pour le reste, nous utilisons des prestataires reconnus, dont certains sont situés aux États-Unis (hébergement, génération des documents, envoi des emails), avec les garanties prévues par le RGPD. Les réponses au questionnaire complet (une trentaine de questions, après paiement) sont transmises de manière chiffrée (HTTPS) à notre serveur pour générer votre dossier, puis conservées dans notre base clients pendant la durée du contrat et 5 ans après sa fin. Nos prestataires (hébergement, génération des documents, envoi des emails, paiement) et le cadre juridique de chaque transfert hors UE sont détaillés dans notre politique de confidentialité." },
   ];
 
   return (
@@ -1412,24 +1418,24 @@ export default function App() {
         </div>
       </section>
 
-      {/* WHY SUBSCRIPTION */}
+      {/* PRIX CLAIR (ancien bloc « pourquoi un abonnement ») */}
       <section style={{ padding: "70px 24px", maxWidth: 960, margin: "0 auto" }}>
         <Fade>
           <div style={{ textAlign: "center", marginBottom: 40 }}>
-            <span style={{ fontSize: 10, fontWeight: 700, color: "#2563eb", textTransform: "uppercase", letterSpacing: "0.15em" }}>Pourquoi un abonnement</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: "#2563eb", textTransform: "uppercase", letterSpacing: "0.15em" }}>Un prix clair</span>
             <h2 style={{ fontFamily: FH, fontSize: 32, fontWeight: 700, color: "#0f172a", margin: "10px 0 8px", lineHeight: 1.2 }}>
-              La conformité n'est pas un acte ponctuel,<br /><em style={{ fontStyle: "italic", color: "#2563eb" }}>c'est un engagement continu.</em>
+              Vous payez une fois,<br /><em style={{ fontStyle: "italic", color: "#2563eb" }}>vous êtes en règle.</em>
             </h2>
             <p style={{ fontSize: 14, color: "#64748b", maxWidth: 560, margin: "0 auto", lineHeight: 1.6 }}>
-              Les réglementations évoluent, vos outils changent, les exigences de la CNIL se renforcent. Votre abonnement maintient vos documents à jour.
+              Pas d'abonnement, pas de prélèvement. Vos documents vous appartiennent, et nous restons disponibles pendant 12 mois si quelque chose change.
             </p>
           </div>
         </Fade>
         <div className="grid-3" style={{ display: "grid", gap: 14 }}>
           {[
-            { icon: "🔄", title: "Mises à jour incluses", desc: "Quand la réglementation évolue (nouvelles recommandations CNIL, nouveaux textes), nous mettons à jour vos documents et vous envoyons la nouvelle version par email." },
-            { icon: "🛡️", title: "Documents toujours à jour", desc: "Un audit ponctuel devient vite obsolète. Tant que l'abonnement est actif, vos documents restent à jour et vous savez ce que vous devez présenter en cas de contrôle." },
-            { icon: "📞", title: "Accompagnement continu", desc: "Un nouveau sous-traitant ? Une demande de suppression d'un client ? Nous sommes disponibles pour vous assister tout au long de l'année." },
+            { icon: "💶", title: "Paiement unique", desc: "149 € si vous travaillez seul(e), 249 € si vous avez des salariés ou des collaborateurs. Aucun prélèvement ensuite, rien à résilier." },
+            { icon: "📄", title: "Des documents qui vous appartiennent", desc: "Vous gardez vos documents sans limite de durée : vous pouvez les publier, les modifier et les présenter en cas de contrôle." },
+            { icon: "🔄", title: "12 mois de mises à jour", desc: "Si la réglementation évolue ou si votre activité change (nouvel outil, premier salarié…), nous adaptons vos documents pendant 12 mois. Le rendez-vous visio reste disponible." },
           ].map((f, i) => (
             <Fade key={i} delay={i * 0.08}>
               <div style={{ background: "#fff", borderRadius: 14, border: "1px solid #e2e8f0", padding: "26px 22px", height: "100%", transition: "all 0.25s" }}
@@ -1453,13 +1459,13 @@ export default function App() {
               <h2 style={{ fontFamily: FH, fontSize: 32, fontWeight: 700, color: "#0f172a", margin: "10px 0 6px" }}>
                 Un investissement mesuré pour une <em style={{ fontStyle: "italic", color: "#2563eb" }}>protection durable.</em>
               </h2>
-              <p style={{ fontSize: 14, color: "#64748b" }}>Accompagnement visio inclus dans chaque offre. Sans engagement.</p>
+              <p style={{ fontSize: 14, color: "#64748b" }}>Paiement unique, sans abonnement. Accompagnement visio inclus dans chaque offre.</p>
             </div>
           </Fade>
           <div className="grid-2" style={{ display: "grid", gap: 16 }}>
             {[
-              { name: "Solo", price: "29", sub: "Vous travaillez seul(e), sans salarié", pop: false, link: STRIPE_LINK_SOLO, feats: ["Registre des traitements", "Politique de confidentialité", "Mentions légales", "Bannière de consentement cookies", "Procédure en cas de fuite de données", "Documents sectoriels si nécessaire (santé, AIPD…)", "Guide d'intégration pas à pas", "Mises à jour incluses", "Rendez-vous visio d'accompagnement"] },
-              { name: "Équipe", price: "59", sub: "Vous avez des salariés ou des collaborateurs (jusqu'à 50)", pop: true, link: STRIPE_LINK_EQUIPE, feats: ["L'offre Solo, complétée par :", "Accords de sous-traitance (DPA)", "Notice d'information des collaborateurs", "Procédure de gestion des droits", "Politique données RH si nécessaire", "Accompagnement prioritaire"] },
+              { name: OFFRES.solo.nom, price: String(OFFRES.solo.prix), sub: "Vous travaillez seul(e), sans salarié", pop: false, link: STRIPE_LINK_SOLO, feats: ["Registre des traitements", "Politique de confidentialité", "Mentions légales", "Bannière de consentement cookies", "Procédure en cas de fuite de données", "Documents sectoriels si nécessaire (santé, AIPD…)", "Guide d'intégration pas à pas", "Mises à jour pendant 12 mois", "Rendez-vous visio d'accompagnement"] },
+              { name: OFFRES.equipe.nom, price: String(OFFRES.equipe.prix), sub: "Vous avez des salariés ou des collaborateurs (jusqu'à 50)", pop: true, link: STRIPE_LINK_EQUIPE, feats: ["L'offre Essentiel, complétée par :", "Accords de sous-traitance (DPA)", "Notice d'information des collaborateurs", "Procédure de gestion des droits", "Politique données RH si nécessaire", "Accompagnement prioritaire"] },
             ].map((p, i) => (
               <Fade key={i} delay={i * 0.1}>
                 <div style={{ background: "#fff", borderRadius: 18, padding: "32px 26px", border: p.pop ? "2px solid #2563eb" : "1.5px solid #e2e8f0", position: "relative", boxShadow: p.pop ? "0 8px 30px rgba(37,99,235,0.1)" : "none" }}>
@@ -1468,9 +1474,9 @@ export default function App() {
                   <div style={{ fontSize: 12, color: "#64748b", marginBottom: 16 }}>{p.sub}</div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 3, marginBottom: 20 }}>
                     <span style={{ fontSize: 40, fontWeight: 700, fontFamily: FH, color: "#0f172a" }}>{p.price}</span>
-                    <span style={{ fontSize: 14, color: "#64748b" }}>€ / mois</span>
+                    <span style={{ fontSize: 14, color: "#64748b" }}>€ une fois</span>
                   </div>
-                  <a href={p.link} target="_blank" rel="noopener noreferrer" style={{
+                  <a href={commanderHref(p.link, p.name)} target={p.link ? "_blank" : undefined} rel="noopener noreferrer" style={{
                     display: "block", width: "100%", padding: "13px", borderRadius: 10, fontSize: 13, fontWeight: 700, fontFamily: FB, textAlign: "center", textDecoration: "none",
                     background: p.pop ? "#2563eb" : "#f8fafc", color: p.pop ? "#fff" : "#0f172a", border: p.pop ? "none" : "1.5px solid #e2e8f0", marginBottom: 20, transition: "all 0.2s"
                   }}>Démarrer maintenant</a>
@@ -1487,15 +1493,15 @@ export default function App() {
           </div>
           <Fade delay={0.2}>
             <p style={{ textAlign: "center", fontSize: 12, color: "#64748b", marginTop: 18 }}>
-              TVA non applicable, article 293 B du CGI. Mises à jour incluses. Résiliation à tout moment.
+              TVA non applicable, article 293 B du CGI. Paiement unique : aucun abonnement, aucun prélèvement.
             </p>
             <div style={{ textAlign: "center", marginTop: 10, padding: "10px 20px", background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 10, maxWidth: 560, margin: "10px auto 0" }}>
               <p style={{ fontSize: 11, color: "#9a3412", margin: 0, lineHeight: 1.6 }}>
-                📋 <strong>Vos documents vous restent acquis</strong> — Après une résiliation, vous gardez le droit d'utiliser la dernière version reçue (CGV, article 11). L'abonnement couvre les mises à jour, l'accompagnement et les nouveaux documents si votre activité évolue.
+                📋 <strong>Vos documents vous restent acquis</strong> — Vous les gardez sans limite de durée (CGV, article 11). Pendant 12 mois, nous les mettons à jour si la réglementation évolue ou si votre activité change.
               </p>
             </div>
             <div style={{ textAlign: "center", marginTop: 14 }}>
-              <p style={{ fontSize: 12, color: "#64748b" }}>Une question avant de souscrire ?</p>
+              <p style={{ fontSize: 12, color: "#64748b" }}>Une question avant de commander ?</p>
               <a href="tel:+33769469376" style={{ fontSize: 14, fontWeight: 700, color: "#2563eb", textDecoration: "none" }}>📞 07 69 46 93 76</a>
             </div>
           </Fade>
@@ -1526,7 +1532,7 @@ export default function App() {
               </div>
               <div style={{ flex: "1 1 220px", maxWidth: 260, background: "#fff", borderRadius: 16, border: "1.5px solid #e2e8f0", padding: "24px 20px", textAlign: "center" }}>
                 <div style={{ fontSize: 28, marginBottom: 10 }}>💶</div>
-                <p style={{ fontFamily: FB, fontSize: 14, fontWeight: 700, color: "#0f172a", margin: 0 }}>Dès 29€/mois, sans engagement</p>
+                <p style={{ fontFamily: FB, fontSize: 14, fontWeight: 700, color: "#0f172a", margin: 0 }}>149 € une fois, sans abonnement</p>
               </div>
             </div>
           </Fade>
@@ -1638,7 +1644,7 @@ export default function App() {
                   </div>
                 ))}
                 <div style={{ fontSize: 12, marginBottom: 4 }}>
-                  <a href={PORTAIL_CLIENT || `mailto:${EMAIL}?subject=${encodeURIComponent("Gérer mon abonnement")}`} target={PORTAIL_CLIENT ? "_blank" : undefined} rel="noopener noreferrer" style={{ color: "#475569" }}>Gérer mon abonnement</a>
+                  <a href={`mailto:${EMAIL}?subject=${encodeURIComponent("Question sur ma commande")}`} style={{ color: "#475569" }}>Une question sur ma commande</a>
                 </div>
               </div>
             </div>
