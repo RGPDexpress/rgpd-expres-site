@@ -90,9 +90,11 @@ export default async function handler(req, res) {
   const paid = session.status === "complete" && (session.payment_status === "paid" || session.payment_status === "no_payment_required");
   if (!paid) return res.status(402).json({ error: "Paiement non confirmé." });
 
-  // Offre réellement payée : 59 € = Équipe, 29 € = Solo (montant avant remise éventuelle)
+  // Offre réellement payée (paiement unique depuis novembre 2026) : 249 € = Complète, 149 € = Essentiel.
+  // Montant AVANT remise éventuelle (code promo), pour qu'un code de réduction ne change pas l'offre livrée.
   const amountCents = Number(session.amount_subtotal ?? session.amount_total ?? 0);
-  const plan = amountCents >= 5000 ? "equipe" : "solo";
+  const plan = amountCents >= 20000 ? "equipe" : "solo";
+  const PLAN_LABEL = plan === "equipe" ? "Complète (249 €)" : "Essentiel (149 €)";
   const payerEmail = (session.customer_details && session.customer_details.email) || "";
 
   // ── 1. Anti-réutilisation + verrou : la fiche Notion est créée AVANT la génération. ──
@@ -103,7 +105,7 @@ export default async function handler(req, res) {
   const learnedPromise = loadLearned();
   const notesFor = (statut, extra = []) => [
     `Statut : ${statut}`,
-    `Offre payée : ${plan === "equipe" ? "Équipe (59 €)" : "Solo (29 €)"} — email de paiement : ${payerEmail || "?"}`,
+    `Offre payée : ${PLAN_LABEL}${Number(session.amount_total ?? amountCents) < amountCents ? ` — payé ${(Number(session.amount_total) / 100).toFixed(2).replace(".", ",")} € après réduction` : ""} — email de paiement : ${payerEmail || "?"}`,
     `Secteur : ${a.secteur || "Non précisé"}`,
     `Effectif : ${a.effectif || "Non précisé"}`,
     `SIRET : ${a.siret || "Non précisé"}`,
@@ -329,7 +331,7 @@ export default async function handler(req, res) {
   const alerts = [
     !emailDelivered && "ÉCHEC de l'envoi au client : dossier sauvegardé, à transmettre manuellement.",
     incomplete.length && `Document(s) incomplet(s) à finaliser et renvoyer au client sous 24 h : ${incomplete.join(" · ")}`,
-    planMismatch && "Le client a payé l'offre Solo mais a des collaborateurs ou plus de 5 personnes : lui proposer l'offre Équipe.",
+    planMismatch && "Le client a payé l'offre Essentiel mais a des collaborateurs ou plus de 5 personnes : lui proposer de passer à l'offre Complète (complément de 100 €).",
     !withPdf && "Les PDF n'ont pas pu être générés : le client a reçu le texte dans l'email.",
     ...qualityAlerts.filter((x) => !x.startsWith("(info)")).map((x) => `Contrôle qualité : ${x} — relire et renvoyer une version corrigée au client.`),
   ].filter(Boolean);
@@ -340,7 +342,7 @@ export default async function handler(req, res) {
     body: JSON.stringify({
       from: `RGPD Express <${process.env.RESEND_FROM_EMAIL || "contact@rgpd.express"}>`,
       to: "contact@rgpd.express",
-      subject: `${alerts.length ? "🚨 ACTION REQUISE — " : "📋 Copie dossier — "}${a.raison_sociale || "Client"} (${plan === "equipe" ? "Équipe" : "Solo"}) — ${a.email}`,
+      subject: `${alerts.length ? "🚨 ACTION REQUISE — " : "📋 Copie dossier — "}${a.raison_sociale || "Client"} (${plan === "equipe" ? "Complète" : "Essentiel"}) — ${a.email}`,
       html: buildEmail(a, docs, { withPdf, incomplete, internal: { alerts, infoNotes, plan, payerEmail, telephone: a.telephone || "", journal: qualityJournal(report), qStats, nouvelles: allNew, learnedAdded } }),
       ...(withPdf ? { attachments } : {}),
     }),
@@ -1180,7 +1182,7 @@ function documentTitlesFor(p) {
     ...(p.requiresAIPD ? ["ANALYSE D'IMPACT RELATIVE À LA PROTECTION DES DONNÉES (AIPD — Art. 35 RGPD)"] : []),
     ...(p.hasSensitiveData && p.isHealthSector ? ["POLITIQUE SPÉCIFIQUE AUX DONNÉES DE SANTÉ"] : []),
     ...(p.isLegal ? ["NOTICE SECRET PROFESSIONNEL & ARTICULATION DÉONTOLOGIQUE"] : []),
-    // Documents de l'offre Équipe
+    // Documents de l'offre Complète (plan interne « equipe »)
     ...(p.isEquipe ? ["PROCÉDURE DE GESTION DES DROITS DES PERSONNES"] : []),
     ...(p.isEquipe && p.subProcessors.length > 0 ? ["CLAUSES DE SOUS-TRAITANCE (DPA)"] : []),
     ...(p.isEquipe && p.hasEmployees ? ["NOTICE D'INFORMATION POUR LES COLLABORATEURS"] : []),
@@ -1481,12 +1483,11 @@ function buildEmail(a, docs, opts = {}) {
 
   const generationDate = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
   const monthYear = new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-  const portal = process.env.STRIPE_PORTAL_URL || "mailto:contact@rgpd.express?subject=G%C3%A9rer%20mon%20abonnement";
 
   const internalBlock = internal ? `
     <div style="margin:0 0 20px;padding:16px 20px;background:${internal.alerts.length ? "#fef2f2" : "#f0fdf4"};border:1.5px solid ${internal.alerts.length ? "#fecaca" : "#bbf7d0"};border-radius:12px;font-size:13px;color:#0f172a;line-height:1.7">
       <div style="font-weight:700;margin-bottom:6px">Copie interne — ${internal.alerts.length ? "action requise" : "tout s'est bien passé"}</div>
-      Offre payée : <strong>${internal.plan === "equipe" ? "Équipe (59 €)" : "Solo (29 €)"}</strong><br>
+      Offre payée : <strong>${internal.plan === "equipe" ? "Complète (249 €)" : "Essentiel (149 €)"}</strong><br>
       Email de paiement Stripe : ${escHtml(internal.payerEmail || "?")} · Email du questionnaire : ${escHtml(a.email || "")}<br>
       Téléphone : ${escHtml(internal.telephone || "non renseigné")}
       ${internal.alerts.length ? `<ul style="margin:8px 0 0;padding-left:18px;color:#991b1b">${internal.alerts.map((x) => `<li>${escHtml(x)}</li>`).join("")}</ul>` : ""}
@@ -1503,8 +1504,8 @@ function buildEmail(a, docs, opts = {}) {
   const validityBanner = `
     <div style="margin:0 0 28px;padding:16px 20px;background:#fff7ed;border:1.5px solid #fed7aa;border-radius:12px;font-size:12px;color:#9a3412;line-height:1.7">
       <div style="font-weight:700;margin-bottom:4px">📅 Documents générés le ${generationDate} — Version ${monthYear}</div>
-      Relisez chaque document avant de le publier et signalez-nous toute information inexacte. Vous pouvez utiliser ces documents pour votre propre activité, y compris après une éventuelle résiliation (CGV, article 11). Pendant votre abonnement, nous vous envoyons une nouvelle version dès que la réglementation l'exige.<br><br>
-      Conformément à votre demande, votre dossier vous a été fourni immédiatement : vous avez reconnu perdre votre droit de rétractation pour ce contenu (article L.221-28 du Code de la consommation). Conditions générales de vente : <a href="https://www.rgpd.express/cgv" style="color:#9a3412">www.rgpd.express/cgv</a> · <a href="${portal}" style="color:#9a3412">Gérer mon abonnement</a>
+      Relisez chaque document avant de le publier et signalez-nous toute information inexacte. Vous pouvez utiliser ces documents pour votre propre activité, sans limite de durée (CGV, article 11). Pendant 12 mois, nous vous envoyons une nouvelle version si la réglementation l'exige, et nous adaptons vos documents si votre activité change : il suffit de répondre à cet email.<br><br>
+      Conformément à votre demande, votre dossier vous a été fourni immédiatement : vous avez reconnu perdre votre droit de rétractation pour ce contenu (article L.221-28 du Code de la consommation). Conditions générales de vente : <a href="https://www.rgpd.express/cgv" style="color:#9a3412">www.rgpd.express/cgv</a>
     </div>`;
 
   const docsHtml = withPdf ? "" : sections.map((s) => `
